@@ -1,0 +1,17 @@
+Flask<4,>=3.1
+Flask-SQLAlchemy<4,>=3.1
+Flask-Migrate<5,>=4
+Flask-WTF<2,>=1.2
+openpyxl<4,>=3.1
+PyYAML<7,>=6
+python-dotenv<2,>=1
+msal<2,>=1.31
+requests<3,>=2.32
+filelock<4,>=3.16
+
+[:sys_platform == "win32"]
+pywin32>=308
+
+[dev]
+pytest<10,>=8
+ruff<1,>=0.9

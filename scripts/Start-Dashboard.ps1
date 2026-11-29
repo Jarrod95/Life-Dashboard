@@ -11,7 +11,7 @@ if (Test-Path $pidFile) {
   if ($LASTEXITCODE -eq 0) { Write-Host 'Life-Dashboard is already running.'; exit 0 }
   Remove-Item $pidFile -Force
 }
-$port = if ($env:LIFE_PORT) { [int]$env:LIFE_PORT } else { 5050 }
+$port = [int](& $python -c "import os,sys; from dotenv import load_dotenv; load_dotenv(sys.argv[1]); print(os.getenv('LIFE_PORT', '5050'))" (Join-Path $root '.env'))
 $listener = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue
 if ($listener) { throw "Port $port is already occupied. No other process was stopped." }
 if ($Foreground) {
