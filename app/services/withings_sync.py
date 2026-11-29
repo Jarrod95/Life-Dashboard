@@ -20,13 +20,13 @@ KEY = "withings"
 VERSION = "withings-1"
 DATASETS = {
     "activity": ("/v2/measure", "getactivity", "steps,distance,elevation,soft,moderate,intense,active,calories,totalcalories,hr_average,hr_min,hr_max,hr_zone_0,hr_zone_1,hr_zone_2,hr_zone_3"),
-    "workouts": ("/v2/measure", "getworkouts", "calories,intensity,manual_intensity,manual_distance,manual_calories,hr_average,hr_min,hr_max"),
+    "workouts": ("/v2/measure", "getworkouts", "calories,intensity,manual_intensity,manual_distance,manual_calories,hr_average,hr_min,hr_max,distance,steps,hr_zone_0,hr_zone_1,hr_zone_2,hr_zone_3"),
     "sleep": ("/v2/sleep", "getsummary", "sleep_score,sleep_efficiency,lightsleepduration,deepsleepduration,remsleepduration,wakeupduration,wakeupcount,durationtosleep,durationtowakeup,hr_average,hr_min,hr_max,rr_average,rr_min,rr_max,snoring,snoringepisode"),
     "measurements": ("/measure", "getmeas", ""),
-    "intraday": ("/v2/measure", "getintradayactivity", ""),
+    "intraday": ("/v2/measure", "getintradayactivity", "steps,distance,elevation,calories,duration,heart_rate,rmssd,sdnn1,hrv_quality,core_body_temperature,rr"),
     "sleep_detail": ("/v2/sleep", "get", "hr,rr,snoring,sdnn_1,rmssd,hrv_quality"),
 }
-NUMERIC = set("steps distance elevation soft moderate intense active calories totalcalories hr_average hr_min hr_max hr_zone_0 hr_zone_1 hr_zone_2 hr_zone_3 startdate enddate timestamp modified created category intensity manual_intensity manual_distance manual_calories lightsleepduration deepsleepduration remsleepduration wakeupduration wakeupcount durationtosleep durationtowakeup sleep_score sleep_efficiency rr_average rr_min rr_max raw_value unit_exponent value type heart_rate rmssd sdnn1 sdnn_1 hrv_quality core_body_temperature state hr rr".split())
+NUMERIC = set("steps distance elevation soft moderate intense active calories totalcalories hr_average hr_min hr_max hr_zone_0 hr_zone_1 hr_zone_2 hr_zone_3 startdate enddate timestamp modified created category intensity manual_intensity manual_distance manual_calories lightsleepduration deepsleepduration remsleepduration wakeupduration wakeupcount durationtosleep durationtowakeup sleep_score sleep_efficiency rr_average rr_min rr_max raw_value unit_exponent value type duration heart_rate rmssd sdnn1 sdnn_1 hrv_quality core_body_temperature state hr rr".split())
 
 
 def enabled():
