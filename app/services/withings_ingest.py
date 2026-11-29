@@ -99,6 +99,10 @@ def archive_rows(path, limit=250_000_000):
         names = set()
         raw_files, csv_files = [], []
         for info in infos:
+            # Windows ZipInfo normalises separators in filename; inspect the original.
+            original = info.orig_filename
+            if "\\" in original or "\x00" in original:
+                raise ValueError("Unsafe archive member")
             name = info.filename
             p = PurePosixPath(name)
             if (not name or "\\" in name or p.is_absolute() or ".." in p.parts
