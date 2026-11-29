@@ -28,7 +28,8 @@ def json_error(exc, status=400):
 
 @graph_pages.get("/settings/data-sources")
 def page():
-    return render_template("data_sources.html", section="data-sources",
+    from app.services.withings_sync import status as withings_status
+    return render_template("data_sources.html", withings=withings_status(), section="data-sources",
                            title="Data sources", sources=statuses(),
                            graph=graph_auth.status(),
                            provider=current_app.config.get("LIFE_DATA_SOURCE"))

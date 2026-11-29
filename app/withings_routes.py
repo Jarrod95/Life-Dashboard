@@ -6,7 +6,7 @@ from app import db
 from app.graph_routes import local_admin_guard
 from app.services import withings_sync as sync
 from app.services.withings_health import report, _food
-from app.withings_models import DiaryComplete
+from app.withings_models import DiaryComplete, Observation
 
 pages = Blueprint("withings_pages", __name__)
 api = Blueprint("withings_api", __name__, url_prefix="/api/v1/health")
@@ -100,3 +100,23 @@ def confirm_diary():
         db.session.rollback()
         return "No complete historical diary available to confirm",400
     return redirect("/health-dashboard/energy")
+
+@pages.get("/health-dashboard/sleep/night/<day>")
+def night(day):
+    try:
+        selected=date.fromisoformat(day)
+    except ValueError:
+        return "Invalid night",400
+    account=sync.bound_account()
+    from app.services.withings_health import union_sleep
+    summaries=Observation.query.filter_by(account=account,dataset="sleep",day=selected).all() if account else []
+    main,_,status=union_sleep([o.payload for o in summaries])
+    segments=[]
+    if main:
+        q=Observation.query.filter_by(account=account,dataset="sleep_detail").filter(
+            Observation.timestamp>=main["startdate"], Observation.timestamp<main["enddate"])
+        for o in q.order_by(Observation.timestamp).limit(1441):
+            p=o.payload
+            segments.append({"start":p["startdate"],"end":p["enddate"],"state":p.get("state")})
+    return render_template("withings_night.html",title="Sleep night",section="health-dashboard",
+                           day=day,segments=segments[:1440],truncated=len(segments)>1440,status=status)

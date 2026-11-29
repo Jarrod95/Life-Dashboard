@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta, timezone
 from math import cos, pi, sin, sqrt
 from statistics import mean, median, pstdev
 from zoneinfo import ZoneInfo
+from flask import g
 from app import db
 from app.withings_models import Observation, DiaryComplete
 from app.services.withings_sync import bound_account, today, tz
@@ -157,7 +158,7 @@ def _training(start, end):
     days = defaultdict(lambda: {"sessions": [], "volume": 0, "exercises": {}, "legs": False})
     for s in sessions:
         days[s.local_date]["sessions"].append(s)
-    q = db.session.query(GymSession, GymExercise, GymSet).join(
+    q = db.session.query(GymSession, GymExercise, GymSet).select_from(GymSession).join(
         GymSessionExercise, GymSessionExercise.session_id==GymSession.id).join(
         GymExercise, GymExercise.id==GymSessionExercise.exercise_id).join(
         GymSet, GymSet.session_exercise_id==GymSessionExercise.id).filter(
@@ -245,8 +246,6 @@ def daily(start, end, *, details=True):
                     v=number(row.get(field),1)
                     if v is not None:
                         sensors[d][field+"_unqualified"].append(v)
-                if obs.dataset=="sleep_detail":
-                    sensors[d]["segments"].append({k:row.get(k) for k in ("startdate","enddate","state")})
                 break
     result = []
     d = start
@@ -311,7 +310,7 @@ def daily(start, end, *, details=True):
             midpoint=local_minute((main["startdate"]+main["enddate"])/2) if main else None,
             naps=len(naps),hrv=None,sdnn=None,hrv_raw=med(sensors[d]["rmssd_unqualified"]),
             hrv_samples=len(sensors[d]["rmssd_unqualified"]),temperature=med(sensors[d]["core_body_temperature"]),
-            vo2max=med(vo2),sleep_segments=sensors[d]["segments"][:1440])
+            vo2max=med(vo2))
         result.append(record)
         d+=timedelta(days=1)
     return result
@@ -325,7 +324,11 @@ def goal_series(key, end):
     if not first or first>end:
         return []
     field=GOALS[key][2]
-    data=daily(first,end,details=field=="hrv")
+    cache_key=(first,end)
+    cache=g.setdefault("withings_goal_cache", {})
+    if cache_key not in cache:
+        cache[cache_key]=daily(first,end,details=False)
+    data=cache[cache_key]
     result=[]
     for i,row in enumerate(data):
         if row["partial"]:
@@ -356,8 +359,13 @@ def report(start,end):
         loads=[r["load"] for r in last7]
         chronic=[r["load"] for r in last28]
         row.update(load_stats(loads))
-        row["acute"]=avg(loads) if len(loads)==7 and None not in loads else None
-        row["chronic"]=avg(chronic) if len(chronic)==28 and None not in chronic else None
+        row["acute"]=avg(loads) if len(loads)==7 and None not in loads and not row["partial"] else None
+        row["chronic"]=avg(chronic) if len(chronic)==28 and None not in chronic and not row["partial"] else None
+        row["acute_chronic_ratio"]=row["acute"]/row["chronic"] if row["acute"] is not None and row["chronic"] else None
+        if row["partial"]:
+            row["monotony"]=row["strain"]=None
+        row["stage_light_pct"],row["stage_deep_pct"],row["stage_rem_pct"]=[(100*row["stages"][k]/(row["sleep_hours"]*3600) if row["sleep_hours"] and row["stages"][k] is not None else None) for k in ("light","deep","rem")]
+        row["energy_availability"]=(row["intake"]-sum(w["kcal"] for w in row["workouts"]))/row["ffm"] if row["food_confirmed"] and row["ffm"] and row["workouts"] and all(w["kcal"] is not None for w in row["workouts"]) else None
         for n in (7,14,30):
             row["tdee"+str(n)]=rolling({date.fromisoformat(x["date"]):x["total"]
                 for x in records[max(0,i-n+1):i+1] if not x["partial"]},
@@ -396,6 +404,24 @@ def report(start,end):
                 prior=by_date.get(str(date.fromisoformat(row["date"])-timedelta(days=1)),{})
                 pairs.append(((row if field=="sleep_hours" else prior).get(field),value))
             insights.append(dict(name=label+" vs "+name+" e1RM",**correlation(pairs)))
+    by_date={r["date"]:r for r in records}
+    insights.append(dict(name="Previous-day workout minutes vs subsequent leg-session volume",
+        **correlation([(sum(w["minutes"] for w in prior["workouts"]),r["volume"])
+            for r in historic if r["legs"] and (prior:=by_date.get(str(date.fromisoformat(r["date"])-timedelta(days=1)))) and prior["workouts"]])))
+    insights.append(dict(name="Recovery vs estimated energy availability",**correlation([(r["readiness"]["score"],r["energy_availability"]) for r in historic])))
+    for label in ("Expenditure vs subsequent DEXA fat change","DEXA fat-free mass vs VO₂ max"):
+        insights.append(dict(name=label,n=0,r=None,status="requires_validated_dated_scan_pairing"))
+    weekdays=defaultdict(list)
+    months=defaultdict(list)
+    hourly=defaultdict(list)
+    for row in historic:
+        day=date.fromisoformat(row["date"])
+        if row["total"] is not None:
+            weekdays[day.weekday()].append(row["total"])
+            months[row["date"][:7]].append(row["total"])
+        for hour,steps in row["hourly_steps"].items():
+            hourly[(day.weekday(),hour)].append(steps)
+    steps=[r["steps"] for r in historic if r["steps"] is not None]
     latest=next((r for r in reversed(historic) if r["total"] is not None),None)
     return dict(version=VERSION,rows=selected,latest=latest,days=len(historic),valid_days=len(totals),
         mean=avg(totals),median=med(totals),range=[min(totals),max(totals)] if totals else None,
@@ -405,6 +431,10 @@ def report(start,end):
         theoretical_weight_change=-sum(r["deficit"] for r in matched)/7700 if matched else None,
         training_mean=avg([r["total"] for r in historic if r["training"]=="recorded GymDay session"]),
         no_training_mean=avg([r["total"] for r in historic if r["training"]=="no recorded training"]),
+        weekday_tdee=[{"day":k,"mean":mean(v),"n":len(v)} for k,v in sorted(weekdays.items())],
+        monthly_tdee=[{"month":k,"mean":mean(v),"n":len(v)} for k,v in sorted(months.items())],
+        hourly_heatmap=[{"weekday":k[0],"hour":k[1],"steps":mean(v),"n":len(v)} for k,v in sorted(hourly.items())],
+        steps_cv=pstdev(steps)/mean(steps) if len(steps)>1 and mean(steps)>0 else None,
         calibration=calib,insights=insights,sleep_target=target,sleep_debt=sum(r["sleep_debt"] for r in historic if r["sleep_debt"] is not None) if any(r["sleep_debt"] is not None for r in historic) else None,
         sleep_n=sum(r["sleep_hours"] is not None for r in historic),
         bedtime_variability=circular_sd([r["bedtime"] for r in historic if r["bedtime"] is not None]))

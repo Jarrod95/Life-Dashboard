@@ -190,8 +190,18 @@ def sync(start, end, *, resume=False, trigger="manual", api=None, progress=None)
     except Timeout:
         return {"status": "already_running"}
     try:
-        c = api or client()
-        account = bind(c)
+        try:
+            c = api or client()
+            account = bind(c)
+        except WithingsError as exc:
+            state = account_id()
+            if state is None:
+                state = DataSourceState(source_key=KEY, provider=KEY)
+                db.session.add(state)
+            state.status = state.last_error_code = exc.code
+            state.last_checked_at = utcnow()
+            db.session.commit()
+            return {"status": "failed", "error": exc.code}
         state = account_id()
         run = SyncRun(source_key=KEY, trigger=trigger)
         db.session.add(run)
@@ -200,8 +210,12 @@ def sync(start, end, *, resume=False, trigger="manual", api=None, progress=None)
         run_id = run.id
         counts, failures, skipped = 0, 0, 0
         last_error = None
+        unavailable = set()
         for day in days:
             for dataset in DATASETS:
+                if dataset in unavailable:
+                    skipped += 1
+                    continue
                 coverage = db.session.get(Coverage, (account, dataset, day))
                 if resume and coverage and coverage.status == "success" and day < today():
                     skipped += 1
@@ -228,6 +242,8 @@ def sync(start, end, *, resume=False, trigger="manual", api=None, progress=None)
                     db.session.commit()
                     failures += 1
                     last_error = status
+                    if status == "permission_denied":
+                        unavailable.add(dataset)
                 if progress:
                     progress(str(day), dataset, status)
                 if last_error in ("reauthorization_required", "secure_cache_unavailable", "secure_cache_write_failed", "throttled"):
@@ -284,6 +300,10 @@ def status():
     next_run = None
     if state and state.last_checked_at:
         next_run = (state.last_checked_at.replace(tzinfo=timezone.utc) + timedelta(minutes=interval())).isoformat()
+    if account:
+        for dataset, earliest, latest, n in db.session.query(Observation.dataset, db.func.min(Observation.day), db.func.max(Observation.day), db.func.count(Observation.key)).filter_by(account=account).group_by(Observation.dataset):
+            if dataset in result:
+                result[dataset].update(observations=n, first_observation=str(earliest), last_observation=str(latest))
     return dict(enabled=enabled(), status=state.status if state else "not_connected",
                 bound=bool(account), last_checked=state.last_checked_at.isoformat() if state and state.last_checked_at else None,
                 last_success=state.last_success_at.isoformat() if state and state.last_success_at else None,

@@ -2,6 +2,7 @@
 import hmac
 import json
 import os
+import random
 from pathlib import Path
 import secrets
 import time
@@ -167,7 +168,7 @@ class Client:
                 else:
                     data = response.json()
             except requests.RequestException:
-                self.sleep(2**attempt)
+                self.sleep(2**attempt + random.uniform(0,.25))
                 continue
             except ValueError:
                 raise WithingsError("invalid_api_response") from None
@@ -183,7 +184,7 @@ class Client:
             if status in PERMISSION:
                 raise WithingsError("permission_denied")
             if status in (522, 601):
-                self.sleep(2**attempt)
+                self.sleep(2**attempt + random.uniform(0,.25))
                 continue
             if status != 0 or not isinstance(data.get("body"), dict):
                 raise WithingsError("provider_error")
