@@ -13,6 +13,7 @@ Requires-Dist: msal<2,>=1.31
 Requires-Dist: requests<3,>=2.32
 Requires-Dist: filelock<4,>=3.16
 Requires-Dist: pywin32>=308; sys_platform == "win32"
+Requires-Dist: tzdata>=2025.2; sys_platform == "win32"
 Provides-Extra: dev
 Requires-Dist: pytest<10,>=8; extra == "dev"
 Requires-Dist: ruff<1,>=0.9; extra == "dev"

@@ -27,7 +27,11 @@ def test_raw_preferred_and_missing_csv():
 @pytest.mark.parametrize("name", ["../bad", "/bad", "C:/bad", "raw\\bad"])
 def test_reject_paths(name):
     with pytest.raises(ValueError, match="Unsafe"):
-        list(archive_rows(archive({name: "x"})))
+        # Patch equal-length names in both ZIP headers to bypass Windows writer normalization.
+        safe = name.replace("\\", "/")
+        raw = archive({safe: "x"}).getvalue()
+        raw = raw.replace(safe.encode(), name.encode())
+        list(archive_rows(BytesIO(raw)))
 
 
 def test_invalid_raw_not_fallback():
