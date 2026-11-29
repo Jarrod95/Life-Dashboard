@@ -80,6 +80,8 @@ def catalog():
     out.update({"shape_"+norm(n):(n,"cm","shape") for n in SHAPES})
     out.update({k:(v[0],v[1],"finance") for k,v in FINANCE.items()})
     out.update({"ratio_"+norm(n):(n,"ratio","shape") for n in RATIOS})
+    from app.services.withings_health import GOALS
+    out.update({k:(v[0],v[1],"health") for k,v in GOALS.items()})
     return out
 
 
@@ -230,6 +232,9 @@ def series(key,settings,today=None):
     today = today or date.today()
     if key in FINANCE:
         return financial_series(key,today)
+    if key.startswith("health_"):
+        from app.services.withings_health import goal_series
+        return goal_series(key,today,settings.get('cadence'))
     data = defaultdict(list)
     if key in LIFTS:
         q = db.session.query(GymSession.local_date,GymSet.weight_kg,GymSet.reps).join(
@@ -369,7 +374,7 @@ def save(form):
         raise ValueError("Invalid action.")
     target = num(form.get("target"))
     direction = form.get("direction","increase")
-    if target is None or (key not in FINANCE and not 0<target<=1000) or (key in FINANCE and (abs(target)>1e10 or (key!="net_worth" and target<=0))) or (key=="fat" and target>=100):
+    if target is None or (key not in FINANCE and not 0<target<=(100000 if key=="health_steps" else 1000)) or (key in FINANCE and (abs(target)>1e10 or (key!="net_worth" and target<=0))) or (key=="fat" and target>=100):
         raise ValueError("Invalid positive target.")
     if direction not in ("increase","decrease"):
         raise ValueError("Invalid direction.")
@@ -377,7 +382,23 @@ def save(form):
     unit = catalog()[key][1]
     if key.startswith("ratio_") or key.startswith("shape_"):
         raise ValueError("Edit workbook-managed ideals in Body Composition.xlsx and refresh.")
-    if key in FINANCE:
+    if key.startswith("health_"):
+        from app.services.withings_health import GOALS
+        if (key=="health_sleep" and target>24) or (key=="health_efficiency" and target>100):
+            raise ValueError("Invalid health goal target.")
+        settings["source"]="withings"
+        if key in ("health_moderate","health_consistency"):
+            settings["cadence"]="rolling_7_days"
+        elif key=="health_vo2":
+            settings["cadence"]="daily_observation"
+        else:
+            cadence=form.get("cadence","daily_observation")
+            if cadence not in ("daily_observation","rolling_7_mean"):
+                raise ValueError("Invalid health goal cadence.")
+            settings["cadence"]=cadence
+        if key not in GOALS:
+            raise ValueError("Unknown health goal.")
+    elif key in FINANCE:
         settings["source"]="financial_workbook"
     elif key in LIFTS:
         eid = form.get("exercise_id")
@@ -422,7 +443,7 @@ def preview_height():
 
 
 def report():
-    groups={"finance":[],"composition":[],"strength":[],"shape":[]}
+    groups={"finance":[],"composition":[],"strength":[],"shape":[],"health":[]}
     ideals={r.row_key:r for r in CompositionRow.query.filter_by(source="ideals")}
     for key,(name,unit,group) in catalog().items():
         g=active(key)
@@ -459,6 +480,11 @@ def report():
                 item["unit"]="reps"
         elif key in FINANCE:
             pts=series(key,{})
+        elif group=="health":
+            from app.services.withings_health import GOALS
+            pts=series(key,{})
+            if not g:
+                item["ideal"]=GOALS[key][3]
         else:
             settings={"source":"manual","height_cm":num(current_app.config.get("GOAL_HEIGHT_CM"))}
             pts=series(key,settings)

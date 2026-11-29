@@ -36,4 +36,7 @@ def sync_finances_on_startup(application=app):
 
 if __name__ == "__main__":
     sync_finances_on_startup()
+    from app.services.withings_sync import enabled, start_scheduler
+    if enabled():
+        start_scheduler(app)
     app.run(host="127.0.0.1", port=int(os.getenv("LIFE_PORT", "5050")), debug=False)

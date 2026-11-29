@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
+<p><a href="/health-dashboard/recovery">Sleep, recovery and training load</a></p>
 <link rel="stylesheet" href="{{ url_for('static',filename='css/strength.css') }}">
 <section class="strength">
   <div class="strength-heading"><div><p class="eyebrow">FITNESS / PERFORMANCE</p><h1>{{ "Strength Standards" if view == "standards" else "Strength training" }}</h1><p class="muted">{{ "Compare your estimated or observed 1RM with verified bodyweight-specific benchmarks." if view == "standards" else "Explore your sessions, training load, progress and records from Gym Day." }}</p></div><a class="button" href="/fitness/strength/data">Source health</a></div>
