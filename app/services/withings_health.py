@@ -1,5 +1,6 @@
 """Versioned, local-only analytics. Source gaps are represented by null."""
 from collections import defaultdict
+import os
 from datetime import date, datetime, timedelta, timezone
 from math import cos, pi, sin, sqrt
 from statistics import mean, median, pstdev
@@ -215,6 +216,9 @@ def daily(start, end, *, details=True):
     for d, g in grouped.items():
         nights[d] = union_sleep(g["sleep"])
     sensors = defaultdict(lambda: defaultdict(list))
+    hrv_points=defaultdict(lambda:defaultdict(dict))
+    step_points=defaultdict(dict)
+    accepted_quality={x.strip() for x in os.getenv("WITHINGS_HRV_ACCEPTED_QUALITY","").split(",") if x.strip()}
     bins = defaultdict(set)
     hours = defaultdict(lambda: defaultdict(float))
     if details:
@@ -227,7 +231,9 @@ def daily(start, end, *, details=True):
                 dt = datetime.fromtimestamp(obs.timestamp, ZoneInfo(tz()))
                 steps = number(row.get("steps"))
                 if steps is not None:
-                    hours[obs.day][dt.hour] += steps
+                    key=(obs.timestamp,dt.hour)
+                    values=step_points[obs.day].setdefault(key,set())
+                    values.add(steps)
                 for field in ("heart_rate",):
                     v=number(row.get(field),1)
                     if v is not None:
@@ -241,12 +247,23 @@ def daily(start, end, *, details=True):
                     if v is not None:
                         sensors[d][field].append(v)
                 # Official API calls this a quality score without a published cutoff.
-                # Raw HRV is retained but no qualified HRV/readiness is inferred.
+                # An explicitly verified provider-quality allowlist is opt-in; never guess a threshold.
                 for field in ("rmssd","sdnn1","sdnn_1"):
                     v=number(row.get(field),1)
                     if v is not None:
                         sensors[d][field+"_unqualified"].append(v)
+                        quality=number(row.get("hrv_quality"))
+                        if quality is not None and str(quality) in accepted_quality:
+                            normalized="sdnn" if field in ("sdnn1","sdnn_1") else "hrv"
+                            hrv_points[d][normalized].setdefault(obs.timestamp,set()).add(v)
                 break
+    for day, points in step_points.items():
+        for (_,hour),values in points.items():
+            if len(values)==1:
+                hours[day][hour]+=next(iter(values))
+    def qualified(day,field):
+        values=[next(iter(v)) for v in hrv_points[day][field].values() if len(v)==1]
+        return median(values) if len(values)>=5 else None
     result = []
     d = start
     while d<=end:
@@ -308,7 +325,7 @@ def daily(start, end, *, details=True):
             bedtime=local_minute(main["startdate"]) if main else None,
             wake=local_minute(main["enddate"]) if main else None,
             midpoint=local_minute((main["startdate"]+main["enddate"])/2) if main else None,
-            naps=len(naps),hrv=None,sdnn=None,hrv_raw=med(sensors[d]["rmssd_unqualified"]),
+            naps=len(naps),hrv=qualified(d,"hrv"),sdnn=qualified(d,"sdnn"),hrv_raw=med(sensors[d]["rmssd_unqualified"]),
             hrv_samples=len(sensors[d]["rmssd_unqualified"]),temperature=med(sensors[d]["core_body_temperature"]),
             vo2max=med(vo2))
         result.append(record)
@@ -327,7 +344,7 @@ def goal_series(key, end):
     cache_key=(first,end)
     cache=g.setdefault("withings_goal_cache", {})
     if cache_key not in cache:
-        cache[cache_key]=daily(first,end,details=False)
+        cache[cache_key]=daily(first,end,details=bool(os.getenv("WITHINGS_HRV_ACCEPTED_QUALITY","").strip()))
     data=cache[cache_key]
     result=[]
     for i,row in enumerate(data):

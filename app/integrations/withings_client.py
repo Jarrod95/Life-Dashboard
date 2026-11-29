@@ -138,7 +138,9 @@ class Client:
                 raise WithingsError("reauthorization_required")
             if (token["expires_at"] <= self.clock() + 60
                     or rejected == token["access_token"]):
-                token = self._exchange(grant_type="refresh_token",
+                from hashlib import sha256
+                account=sha256(json.dumps(str(token["userid"]), separators=(",",":")).encode()).hexdigest()
+                token = self._exchange(expected_account=account, grant_type="refresh_token",
                                        refresh_token=token["refresh_token"])
             return token["access_token"]
 

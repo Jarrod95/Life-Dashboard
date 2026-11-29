@@ -17,6 +17,8 @@ TABS = {"overview":"Overview","energy":"Energy balance","activity":"Activity",
 def bounds():
     end=date.fromisoformat(request.args["to"]) if request.args.get("to") else sync.today()
     period=request.args.get("period","30")
+    if period=="custom" and not request.args.get("from"):
+        raise ValueError("Custom range requires start")
     start=date.fromisoformat(request.args["from"]) if request.args.get("from") else (
         sync.start_day() if period=="all" else end-timedelta(days=int(period)-1))
     if period not in ("7","30","90","365","all","custom") or start>end or end>sync.today() or (end-start).days>3660:

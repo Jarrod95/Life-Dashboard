@@ -30,6 +30,17 @@ def register(app):
         except WithingsError as exc:
             raise click.ClickException(exc.code) from None
 
+    @group.command("devices")
+    def devices():
+        """Verify provider device access without displaying identifiers."""
+        try:
+            c=service.client()
+            service.bind(c)
+            pages=list(c.pages("/v2/user","getdevice"))
+            click.echo(json.dumps({"status":"success","pages":len(pages),"devices":sum(len(p.get("devices",[])) for p in pages)}))
+        except WithingsError as exc:
+            raise click.ClickException(exc.code) from None
+
     @group.command("status")
     def status():
         click.echo(json.dumps(service.status(), indent=2))

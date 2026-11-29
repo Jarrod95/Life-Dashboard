@@ -1,21 +1,17 @@
-# Withings implementation — draft, do not merge or deploy
+# Withings implementation status
 
-This commit adds isolated, read-only transport, archive parsing and calculation foundations. It deliberately does not activate any sync worker or change the serving application. The operator has enabled Withings in the VPS environment; no production changes have been made.
+PR #35 contains the read-only transport, SQLite observation store, per-day checkpoints, migration, OAuth operator CLI, hourly poller with daily reconciliation, seven health tabs, data-source status, integration with MFP/GymDay/DEXA, editable health goals and version history, and synthetic unit and app integration tests.
 
-## Evidence and limits
+## Verification
 
-18 isolated pytest cases passed against equivalent standalone copies of the three modules (package imports adjusted for isolation). Direct Git cloning failed due to DNS and the original private export could not be materialised. Tests against the actual integrated repository, Windows DPAPI and real Withings account have not run. No GitHub Actions, private sample rows, credentials or manual calculator.
+18 isolated tests were run successfully against the original standalone transport, ingest and metrics modules. The expanded app-level test suite is committed but has NOT run in this environment: direct Git cloning failed and Flask / Flask-SQLAlchemy / Flask-Migrate / Flask-WTF are unavailable locally. The original private export could not be materialized; no personal sample rows are committed. Review, run tests, migration on a copy, live authorization, and smoke sync before production deployment. See docs/withings-operator.md.
 
-Reference: https://developer.withings.com/api-reference/ and public-health-data-api OAuth documentation. Provider quality-score semantics are not established by the field name; no HRV readiness score is fabricated.
+## Deliberate limitations and outstanding gates
 
-## Remaining acceptance gates
+* Public Withings documentation describes HRV quality as a score without publishing an acceptance cutoff. Qualified HRV and readiness remain missing by default. Only configure an exact verified quality allowlist, not a guessed threshold. The custom readiness function is implemented and unit test cases cover bounds and missing components.
+* No inferred exact wear hours, sedentary bouts, no fabricated SpO2, no fitness age. Source-reported workout duration is a load proxy. TRIMP, exercise efficiency, heart-rate recovery, epoch sleep regularity, optimal sleep window and metabolic adaptation need additional validated algorithms and are not completed. DEXA/VO2 and expenditure/fat-change pairings also remain unimplemented.
+* Current visualizations are native SVG trend charts, tables and bounded night drilldown; not all specified specialized visualizations or interactive accessibility checks are implemented. Goal cadence is a fixed source-appropriate cadence, not freely editable. Daily metrics are calculated from persisted source records on demand rather than materialized into a second table.
+* Source unit, completeness, duplicate-device and historical coverage assumptions require confirmation against the actual export and app. Cross-source associations are descriptive, not inference or clinical advice.
+* Production runtime and deployment have not been exercised. Do not declare this merge/deploy-ready until the remaining gates are accepted and tests pass. No GitHub Actions or paid services. No manual calculator.
 
-- Database models and migration, account/device binding, durable idempotent upserts, transactional dataset checkpoints, CSV typed mapping and historical import.
-- OAuth operator bootstrap, secure Windows ACL verification, concurrent refresh tests, initial and scheduled sync with reconciliation, data sources status, safe manual background sync.
-- Full health UI and date filters, daily coverage logic, food/Gym Day/weight/DEXA adapters, complete TDEE views and calibration confidence, activity/load, sleep timeline, readiness, cardiovascular, insights and editable goals.
-- Full test suite, migration on a copy, frontend light/dark/responsive checks, actual private export validation, live VPS smoke tests.
-- Final operator runbook and rollback after commands exist. Do not attempt unimplemented Withings commands.
-
-## Existing repository commands (not deployment instructions for this draft)
-
-The current repository includes scripts/Backup-Data.ps1 (SQLite backup API, default data/life-dashboard.sqlite), scripts/Test-Dashboard.ps1 (pytest and ruff), scripts/Start-Dashboard.ps1 and scripts/Stop-Dashboard.ps1. The start script checks LIFE_PORT in the process environment, defaulting to 5050; the VPS must explicitly retain LIFE_PORT=5051. Check the actual configured database path before backing up. Keep main unchanged until all acceptance gates pass.
+References: https://developer.withings.com/api-reference/ and https://developer.withings.com/developer-guide/v3/integration-guide/public-health-data-api/data-api/notifications/notification-overview/ (120 requests/min application quota). 
