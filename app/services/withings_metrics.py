@@ -19,14 +19,16 @@ def day_bounds(day, timezone="Australia/Sydney"):
 
 def energy(rows, intake=None):
     """Only identical energy pairs may be collapsed; conflicting totals are unusable."""
+    unavailable = {"total": None, "active": None, "passive": None,
+                   "pal_proxy": None, "balance": None, "deficit": None}
     if not rows:
-        return {"status": "missing", "total": None, "active": None, "passive": None}
+        return {"status": "missing", **unavailable}
     pairs = [(number(r.get("totalcalories")), number(r.get("calories"))) for r in rows]
     if any(pair != pairs[0] for pair in pairs):
-        return {"status": "conflict", "total": None, "active": None, "passive": None}
+        return {"status": "conflict", **unavailable}
     total, active = pairs[0]
     if total is None or active is None or active > total or total == 0:
-        return {"status": "invalid_or_incomplete", "total": None, "active": None, "passive": None}
+        return {"status": "invalid_or_incomplete", **unavailable}
     passive = total - active
     food = number(intake)
     return {"status": "reported_not_validated", "total": total, "active": active,

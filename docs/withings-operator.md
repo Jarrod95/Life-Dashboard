@@ -101,7 +101,9 @@ Migration is additive. Existing app factory also creates missing tables. The cop
 & $python -m flask --app app:create_app withings status
 & $python -m flask --app app:create_app withings devices
 ```
-Use a browser in the VPS session, same Windows identity. Approve the Withings consent and immediately paste the complete redirected URL into the hidden prompt, even if localhost callback displays a connection error. The authorization code expires quickly. Status should show bound=true; device access should show status success. Do not send callback URL or token contents to anyone. Encrypted cache in instance\withings-token.dpapi is user-bound; reauthorization may be needed after moving Windows accounts.
+Use a browser in the VPS session, same Windows identity. The default authorize command opens a temporary loopback listener for an HTTP callback configured with localhost or 127.0.0.1 (for example http://localhost:5000/get_token). Approve the Withings consent in that browser; the command captures the callback automatically and exchanges the code immediately. No paste or Enter is needed. The listener closes after the callback or a five-minute timeout; the dashboard port stays unchanged. The registered Withings Callback URL must exactly match WITHINGS_REDIRECT_URI.
+
+If that callback port is occupied or you use a non-loopback callback, run `withings authorize --method manual` and immediately paste the complete redirected URL into the hidden prompt, even if the browser displays a connection error. `--method clipboard` retains the Windows clipboard workflow: copy the URL and press any key in the terminal. Always start a fresh authorize attempt; each attempt generates a new state, and the code expires after 30 seconds. Status should show bound=true; device access should show status success. Do not send callback URL or token contents to anyone. Encrypted cache in instance\withings-token.dpapi is user-bound; reauthorization may be needed after moving Windows accounts.
 
 ```powershell
 & $python -m flask --app app:create_app withings sync --from 2026-07-01 --to 2026-07-02
@@ -122,6 +124,8 @@ Replace with your real path. Archive data cannot overwrite API rows; imported ob
 & $python -m flask --app app:create_app withings status
 ```
 Default end is today's Sydney date. Each successful historical day/dataset is checkpointed. If interrupted, rerun identical backfill; completed historical days skip, today's partial day refreshes. Withings quota is 120 requests/min across the app; no simultaneous discovery exports or second processes. 429/backoff and permission errors may require retry. Do not assume every successful response contains readings.
+
+Backfill fetches paginated activity, workout, sleep-summary and measurement responses in monthly ranges, then partitions them by the same local dates used by the observation store. Sensor data retains daily requests and the 24-hour cap, including split requests on a 25-hour DST day. This reduces repeated summary calls while keeping per-day checkpoints and resumability. Omit `--from` to use the configured WITHINGS_BACKFILL_START. Hourly sync refreshes recent days; it does not populate earlier history automatically.
 
 ## 6. Launch and verify
 

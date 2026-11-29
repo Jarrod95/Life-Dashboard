@@ -98,6 +98,20 @@ def test_goal_versions(app):
         assert float(active("health_steps").target)==12000
 
 
+def test_health_pages_with_gaps_before_first_import(app):
+    day=sync.today()-timedelta(days=3)
+    with app.app_context():
+        sync.sync(day,day,api=Fake())
+    client=app.test_client()
+    assert client.get("/health-dashboard/overview").status_code==200
+    response=client.get("/api/v1/health/summary")
+    assert response.status_code==200
+    missing=next(r for r in response.json["data"]["rows"] if r["date"]==str(day-timedelta(days=1)))
+    assert missing["total"] is None
+    assert missing["balance"] is None
+    assert missing["deficit"] is None
+
+
 def test_conflicting_records_roll_back(app):
     day=sync.today()-timedelta(days=1)
     with app.app_context():
