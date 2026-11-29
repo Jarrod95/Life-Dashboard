@@ -298,3 +298,20 @@ def scheduled():
     reconcile = not last or last.replace(tzinfo=timezone.utc).astimezone(ZoneInfo(tz())).date() < day
     count = max(2, min(30, int(os.getenv("WITHINGS_RECONCILE_DAYS", "7")))) if reconcile else 2
     return sync(max(start_day(), day-timedelta(days=count-1)), day, trigger="scheduled")
+
+
+def start_scheduler(app):
+    from threading import Thread
+    from time import sleep
+    def worker():
+        sleep(5)
+        while True:
+            with app.app_context():
+                try:
+                    if enabled() and bound_account():
+                        scheduled()
+                except Exception:
+                    db.session.rollback()
+                    app.logger.warning("Withings scheduled sync incomplete; inspect status")
+            sleep(interval()*60)
+    Thread(target=worker, name="withings-sync", daemon=True).start()

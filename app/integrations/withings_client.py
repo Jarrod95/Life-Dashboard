@@ -81,7 +81,7 @@ class Client:
             "redirect_uri": self.redirect_uri, "state": state})
         return url, state
 
-    def authorize_callback(self, callback, state):
+    def authorize_callback(self, callback, state, expected_account=None):
         expected, actual = urlsplit(self.redirect_uri), urlsplit(callback)
         if (expected.scheme, expected.netloc, expected.path) != (
                 actual.scheme, actual.netloc, actual.path):
@@ -92,10 +92,10 @@ class Client:
                 or len(query.get("code", [])) != 1):
             raise WithingsError("authorization_failed")
         with self.store.lock:
-            return self._exchange(grant_type="authorization_code",
+            return self._exchange(expected_account=expected_account, grant_type="authorization_code",
                                   code=query["code"][0], redirect_uri=self.redirect_uri)["userid"]
 
-    def _exchange(self, **grant):
+    def _exchange(self, expected_account=None, **grant):
         try:
             response = self.session.post(BASE + "/v2/oauth2", data={
                 "action": "requesttoken", "client_id": self.client_id,
@@ -122,6 +122,11 @@ class Client:
                 raise ValueError()
         except (KeyError, ValueError, TypeError):
             raise WithingsError("invalid_token_response") from None
+        if expected_account is not None:
+            from hashlib import sha256
+            account = sha256(json.dumps(value['userid'], separators=(',', ':')).encode()).hexdigest()
+            if account != expected_account:
+                raise WithingsError('account_mismatch')
         self.store.save(value)
         return value
 

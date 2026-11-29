@@ -1,10 +1,9 @@
 """Versioned, local-only analytics. Source gaps are represented by null."""
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
-from math import atan2, cos, pi, sin, sqrt
+from math import cos, pi, sin, sqrt
 from statistics import mean, median, pstdev
 from zoneinfo import ZoneInfo
-from flask import current_app
 from app import db
 from app.withings_models import Observation, DiaryComplete
 from app.services.withings_sync import bound_account, today, tz
@@ -406,6 +405,6 @@ def report(start,end):
         theoretical_weight_change=-sum(r["deficit"] for r in matched)/7700 if matched else None,
         training_mean=avg([r["total"] for r in historic if r["training"]=="recorded GymDay session"]),
         no_training_mean=avg([r["total"] for r in historic if r["training"]=="no recorded training"]),
-        calibration=calib,insights=insights,sleep_target=target,sleep_debt=sum(r["sleep_debt"] for r in historic if r["sleep_debt"] is not None),
+        calibration=calib,insights=insights,sleep_target=target,sleep_debt=sum(r["sleep_debt"] for r in historic if r["sleep_debt"] is not None) if any(r["sleep_debt"] is not None for r in historic) else None,
         sleep_n=sum(r["sleep_hours"] is not None for r in historic),
         bedtime_variability=circular_sd([r["bedtime"] for r in historic if r["bedtime"] is not None]))

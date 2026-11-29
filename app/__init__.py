@@ -61,6 +61,12 @@ def create_app(test_config=None):
     migrate.init_app(app, db)
     csrf.init_app(app)
     from app import models  # noqa: F401
+    from app import withings_models  # noqa: F401
+    from app.withings_routes import pages as health_pages, api as health_api
+    app.register_blueprint(health_pages)
+    app.register_blueprint(health_api)
+    from app.withings_cli import register as register_withings
+    register_withings(app)
     from app import gymday  # noqa: F401
     from app import strength_standards_api  # noqa: F401
     from app import mfp  # noqa: F401

@@ -64,7 +64,6 @@ def finance_page():
 
 
 @site.get("/fitness")
-@site.get("/health-dashboard")
 def scaffold():
     module = request.path.strip("/")
     return render_template("scaffold.html", section=module, title=module.replace("-", " ").title())
@@ -381,11 +380,6 @@ def import_status_api(run_id):
 
 @api.get("/fitness/summary")
 def fitness_api():
-    return jsonify(status="not_configured", data=None)
-
-
-@api.get("/health/summary")
-def health_api():
     return jsonify(status="not_configured", data=None)
 
 

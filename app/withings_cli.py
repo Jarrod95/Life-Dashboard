@@ -24,7 +24,7 @@ def register(app):
             click.echo(url)
             webbrowser.open(url)
             callback = click.prompt("Paste the full redirected URL", hide_input=True)
-            c.authorize_callback(callback, state)
+            c.authorize_callback(callback, state, expected_account=service.bound_account())
             service.bind(c)
             click.echo("Authorized; encrypted token cache stored for the current Windows user.")
         except WithingsError as exc:
