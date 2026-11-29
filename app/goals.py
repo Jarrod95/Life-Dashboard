@@ -234,7 +234,7 @@ def series(key,settings,today=None):
         return financial_series(key,today)
     if key.startswith("health_"):
         from app.services.withings_health import goal_series
-        return goal_series(key,today)
+        return goal_series(key,today,settings.get('cadence'))
     data = defaultdict(list)
     if key in LIFTS:
         q = db.session.query(GymSession.local_date,GymSet.weight_kg,GymSet.reps).join(
@@ -387,7 +387,15 @@ def save(form):
         if (key=="health_sleep" and target>24) or (key=="health_efficiency" and target>100):
             raise ValueError("Invalid health goal target.")
         settings["source"]="withings"
-        settings["cadence"]="rolling_7_days" if key in ("health_moderate","health_consistency") else "daily_observation"
+        if key in ("health_moderate","health_consistency"):
+            settings["cadence"]="rolling_7_days"
+        elif key=="health_vo2":
+            settings["cadence"]="daily_observation"
+        else:
+            cadence=form.get("cadence","daily_observation")
+            if cadence not in ("daily_observation","rolling_7_mean"):
+                raise ValueError("Invalid health goal cadence.")
+            settings["cadence"]=cadence
         if key not in GOALS:
             raise ValueError("Unknown health goal.")
     elif key in FINANCE:

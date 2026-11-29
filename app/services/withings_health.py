@@ -10,7 +10,7 @@ from app import db
 from app.withings_models import Observation, DiaryComplete
 from app.services.withings_sync import bound_account, today, tz
 from app.services.withings_metrics import (number, energy, rolling, calibration,
-                                          katch_mcardle, sleep_duration, load_stats, correlation)
+                                          katch_mcardle, sleep_duration, load_stats, correlation, day_bounds)
 
 from app.services.withings_advanced import (CATEGORIES, CARDIO, efficiency_percent, recovery,
     pace_group, regularity, sleep_window, residual_model, scan_associations)
@@ -200,7 +200,7 @@ def workout_match(workouts, gym):
             for i,j in candidates}
 
 
-def daily(start, end, *, details=True):
+def daily(start, end, *, details=True, regularity_from=None):
     account = bound_account()
     if not account:
         return []
@@ -224,7 +224,10 @@ def daily(start, end, *, details=True):
     heart_points=defaultdict(dict)
     interval_points=defaultdict(dict)
     sleep_epochs=[]
-    accepted_quality={x.strip() for x in os.getenv("WITHINGS_HRV_ACCEPTED_QUALITY","").split(",") if x.strip()}
+    try:
+        accepted_quality={float(x.strip()) for x in os.getenv("WITHINGS_HRV_ACCEPTED_QUALITY","").split(",") if x.strip()}
+    except ValueError:
+        accepted_quality=set()
     bins = defaultdict(set)
     hours = defaultdict(lambda: defaultdict(float))
     if details:
@@ -265,7 +268,7 @@ def daily(start, end, *, details=True):
                     if v is not None:
                         sensors[d][field+"_unqualified"].append(v)
                         quality=number(row.get("hrv_quality"))
-                        if quality is not None and str(quality) in accepted_quality:
+                        if quality is not None and quality in accepted_quality:
                             normalized="sdnn" if field in ("sdnn1","sdnn_1") else "hrv"
                             hrv_points[d][normalized].setdefault(obs.timestamp,set()).add(v)
                 break
@@ -359,11 +362,18 @@ def daily(start, end, *, details=True):
         result.append(record)
         d+=timedelta(days=1)
     # Store only the aggregate regularity result in the app context, never raw sensor detail in JSON.
-    app_context.withings_regularity=regularity(sleep_epochs)
+    if regularity_from is not None:
+        last=min(end,today()-timedelta(days=1))
+        dates=[regularity_from+timedelta(days=i) for i in range(max(0,(last-regularity_from).days+1))]
+        if dates and all(day_bounds(d,tz())[1]-day_bounds(d,tz())[0]==86400 for d in dates):
+            lo,hi=day_bounds(dates[0],tz())[0],day_bounds(dates[-1],tz())[1]
+            app_context.withings_regularity=regularity([(max(a,lo),min(b,hi),state) for a,b,state in sleep_epochs if a<hi and b>lo])
+        else:
+            app_context.withings_regularity={"value":None,"pairs":0,"status":"dst_or_empty_range"}
     return result
 
 
-def goal_series(key, end):
+def goal_series(key, end, cadence=None):
     account=bound_account()
     if not account:
         return []
@@ -386,6 +396,9 @@ def goal_series(key, end):
             value=sum(vals) if len(vals)==7 and all(v is not None for v in vals) else None
         elif field=="bedtime_variability":
             value=circular_sd([r["bedtime"] for r in data[max(0,i-6):i+1] if r["bedtime"] is not None])
+        if cadence=="rolling_7_mean" and field not in ("weekly_moderate","bedtime_variability","vo2max"):
+            vals=[r.get(field) for r in data[max(0,i-6):i+1]]
+            value=avg(vals) if len(vals)==7 and sum(v is not None for v in vals)>=5 else None
         if value is not None:
             result.append((date.fromisoformat(row["date"]),value))
     return result
@@ -393,7 +406,7 @@ def goal_series(key, end):
 
 def report(start,end):
     # Lookback for causal historical baselines and 42-day calibration.
-    records=daily(start-timedelta(days=42),end)
+    records=daily(start-timedelta(days=42),end,regularity_from=start)
     sri=app_context.get("withings_regularity",{"value":None,"pairs":0,"status":"insufficient_data"})
     from app.models import Goal
     sleep_goal=Goal.query.filter_by(metric_key="health_sleep",status="active").first()

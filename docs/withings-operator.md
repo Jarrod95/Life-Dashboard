@@ -49,7 +49,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Dependencies failed' }
 No API calls are made by the synthetic tests. Do not overwrite the production DB during tests.
 
 ```powershell
-& $python -m pytest -q tests/test_withings_metrics.py tests/test_withings_client.py tests/test_withings_ingest.py tests/test_withings_integration.py
+& $python -m pytest -q tests/test_withings_metrics.py tests/test_withings_client.py tests/test_withings_ingest.py tests/test_withings_advanced.py tests/test_withings_integration.py
 if ($LASTEXITCODE -ne 0) { throw 'Withings tests failed' }
 & $python -m pytest -q
 if ($LASTEXITCODE -ne 0) { throw 'Regression tests failed' }
@@ -134,7 +134,7 @@ Invoke-RestMethod http://127.0.0.1:5051/health
 Invoke-RestMethod http://127.0.0.1:5051/api/v1/health/withings/status
 tailscale serve status
 ```
-Expected: running on 5051, health status ok, Withings bound and recent successful datasets. Check https://win-ik7n6sd2ubu.tail2cc2de.ts.net:8443/health-dashboard from your tailnet, not public internet. Validate all seven tabs, goals revision history, food and strength links, existing finance/fitness, both themes and mobile viewport. Confirm status advances after the hourly interval and the following local day reconciles the trailing seven days. Restart and verify encrypted token reuse. Inspect data\dashboard.stderr.log locally; do not share raw log contents if private. No raw readings or tokens should be logged.
+Expected: running on 5051, health status ok, Withings bound and recent successful datasets. Check your existing private Tailscale HTTPS address on :8443/health-dashboard from your tailnet, not public internet. Validate all seven tabs, goals revision history, food and strength links, existing finance/fitness, both themes and mobile viewport. Confirm status advances after the hourly interval and the following local day reconciles the trailing seven days. Restart and verify encrypted token reuse. Inspect data\dashboard.stderr.log locally; do not share raw log contents if private. No raw readings or tokens should be logged.
 
 ## Troubleshooting and rollback
 
