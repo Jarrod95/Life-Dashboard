@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
+<p><a href="/health-dashboard/energy">Energy balance and calibrated TDEE</a></p>
 <link rel="stylesheet" href="{{ url_for('static',filename='css/mfp.css') }}">
 <div class="mfp" data-view="{{ view }}">
  <header class="mfp-head"><div><p class="eyebrow">FITNESS / MYFITNESSPAL</p><h1>{{ title }}</h1><p>Historical data from your local sandbox-scripts exports.</p></div><nav><a href="/fitness/weight">Weight</a><a href="/fitness/food-diary">Food diary</a></nav></header>
